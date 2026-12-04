@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
+from django.conf import settings
+from django.http import FileResponse
 from django.shortcuts import get_object_or_404
+from django.utils.text import slugify
 from rest_framework import generics, permissions, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -17,6 +22,7 @@ from apps.ml_models.serializers import (
 )
 from apps.ml_models.services import activate_model_version, run_training_pipeline
 from apps.users.services import log_user_activity
+from ml_engine.evaluation.exporter import export_torchscript_and_benchmark
 
 
 class ModelListView(generics.ListAPIView):
@@ -123,3 +129,61 @@ class ActivateModelView(APIView):
             request,
         )
         return Response(ModelVersionSerializer(mv).data)
+
+
+class ExportModelBenchmarkView(APIView):
+    """POST /api/models/{id}/benchmark/ - Trace model to TorchScript and run latency benchmark."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, pk: int):
+        mv = get_object_or_404(ModelVersion, pk=pk)
+        if mv.status != ModelVersion.STATUS_TRAINED or not mv.file_path or not Path(mv.file_path).exists():
+            return Response({"detail": "Model checkpoint is not available for export."}, status=400)
+
+        out_dir = Path(settings.ML_CHECKPOINTS_DIR) / "torchscript"
+        out_name = f"{slugify(mv.architecture)}_{slugify(mv.version_tag)}.ts"
+        result = export_torchscript_and_benchmark(mv.file_path, out_dir / out_name)
+
+        log_user_activity(
+            request.user,
+            "MODEL_TORCHSCRIPT_BENCHMARKED",
+            "ModelVersion",
+            mv.id,
+            {"mean_ms": result.mean_ms, "throughput_fps": result.throughput_fps},
+            request,
+        )
+        return Response(
+            {
+                "model_id": mv.id,
+                "architecture": mv.architecture,
+                "version_tag": mv.version_tag,
+                "file_size_mb": result.file_size_mb,
+                "input_size": result.input_size,
+                "mean_ms": result.mean_ms,
+                "p50_ms": result.p50_ms,
+                "p95_ms": result.p95_ms,
+                "throughput_fps": result.throughput_fps,
+                "max_abs_diff": result.max_abs_diff,
+                "download_url": request.build_absolute_uri(f"/api/models/{mv.id}/download-torchscript/"),
+            }
+        )
+
+
+class DownloadTorchScriptView(APIView):
+    """GET /api/models/{id}/download-torchscript/ - Download traced TorchScript archive."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, pk: int):
+        mv = get_object_or_404(ModelVersion, pk=pk)
+        out_name = f"{slugify(mv.architecture)}_{slugify(mv.version_tag)}.ts"
+        ts_path = Path(settings.ML_CHECKPOINTS_DIR) / "torchscript" / out_name
+        if not ts_path.exists():
+            return Response({"detail": "TorchScript export not generated yet."}, status=404)
+        return FileResponse(
+            open(ts_path, "rb"),
+            as_attachment=True,
+            filename=out_name,
+            content_type="application/octet-stream",
+        )

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { CheckCircle2, Cpu, Play, Sparkles } from "lucide-react";
+import { CheckCircle2, Cpu, Download, Gauge, Play, Sparkles } from "lucide-react";
 import {
   Bar,
   BarChart,
@@ -32,6 +32,15 @@ export const ModelsPage: React.FC = () => {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [showTrain, setShowTrain] = useState(false);
+  const [benchmark, setBenchmark] = useState<{
+    model_id: number;
+    file_size_mb: number;
+    mean_ms: number;
+    p50_ms: number;
+    p95_ms: number;
+    throughput_fps: number;
+    max_abs_diff: number;
+  } | null>(null);
 
   const [trainForm, setTrainForm] = useState({
     dataset_id: "",
@@ -97,6 +106,29 @@ export const ModelsPage: React.FC = () => {
     } finally {
       setBusy(false);
     }
+  };
+
+  const handleBenchmarkExport = async (modelId: number) => {
+    setBusy(true);
+    setError("");
+    try {
+      const res = await api.post(`/models/${modelId}/benchmark/`);
+      setBenchmark(res.data);
+    } catch (err) {
+      setError(extractErrorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDownloadTorchScript = async (m: ModelVersionItem) => {
+    const res = await api.get(`/models/${m.id}/download-torchscript/`, { responseType: "blob" });
+    const url = URL.createObjectURL(res.data);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${m.architecture.toLowerCase()}_${m.version_tag}.ts`;
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   const comparisonData = models
@@ -228,10 +260,21 @@ export const ModelsPage: React.FC = () => {
 
       {/* Registered Model Comparison Table */}
       <div className="rounded-2xl bg-white border border-stone-200 overflow-hidden">
-        <div className="px-5 py-4 border-b border-stone-200">
+        <div className="px-5 py-4 border-b border-stone-200 flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-display font-bold text-zinc-900 text-base">
             Measured Held-Out Test Performance
           </h2>
+          {selectedModel && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => handleBenchmarkExport(selectedModel.id)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-stone-300 bg-stone-50 hover:bg-orange-50 hover:border-orange-300 text-xs font-semibold text-zinc-800 transition"
+            >
+              <Gauge className="w-3.5 h-3.5 text-orange-600" />
+              {busy ? "Benchmarking..." : `Export TorchScript & Benchmark (${selectedModel.architecture})`}
+            </button>
+          )}
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
@@ -318,6 +361,32 @@ export const ModelsPage: React.FC = () => {
           </table>
         </div>
       </div>
+
+      {/* Benchmark Result Card */}
+      {benchmark && selectedModel && benchmark.model_id === selectedModel.id && (
+        <div className="rounded-2xl bg-white border border-emerald-200 p-5 flex flex-wrap items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="text-xs font-bold uppercase tracking-wider text-emerald-700">
+              TorchScript Trace & Latency Benchmark ({selectedModel.architecture})
+            </div>
+            <div className="text-xs text-zinc-600 flex flex-wrap gap-4 font-mono-tech">
+              <span>Mean: {benchmark.mean_ms} ms</span>
+              <span>P50: {benchmark.p50_ms} ms</span>
+              <span>P95: {benchmark.p95_ms} ms</span>
+              <span>Throughput: {benchmark.throughput_fps} img/s</span>
+              <span>Size: {benchmark.file_size_mb} MB</span>
+              <span>Parity Δ: {benchmark.max_abs_diff}</span>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => handleDownloadTorchScript(selectedModel)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold"
+          >
+            <Download className="w-3.5 h-3.5" /> Download .ts Archive
+          </button>
+        </div>
+      )}
 
       {/* Charts: Model Comparison & Selected Training Curve */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
