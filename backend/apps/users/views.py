@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import csv
+
+from django.http import HttpResponse
 from rest_framework import generics, permissions, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from apps.authentication.models import User, UserRole
 from apps.authentication.permissions import IsAdminRole
@@ -90,3 +94,32 @@ class UserActivityListView(generics.ListAPIView):
         if self.request.user.has_role(UserRole.ADMIN):
             return qs
         return qs.filter(user=self.request.user)
+
+
+class UserActivityExportCSVView(APIView):
+    """GET /api/users/activity/export/ - Download user activity audit trail as CSV."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        qs = UserActivity.objects.select_related("user").all()
+        if not request.user.has_role(UserRole.ADMIN):
+            qs = qs.filter(user=request.user)
+
+        response = HttpResponse(content_type="text/csv")
+        response["Content-Disposition"] = 'attachment; filename="texvision_audit_log.csv"'
+
+        writer = csv.writer(response)
+        writer.writerow(["Timestamp (UTC)", "Username", "Action", "Resource Type", "Resource ID", "IP Address"])
+        for entry in qs[:1000]:
+            writer.writerow(
+                [
+                    entry.created_at.strftime("%Y-%m-%d %H:%M:%S"),
+                    entry.user.username if entry.user else "system",
+                    entry.action,
+                    entry.resource_type,
+                    entry.resource_id,
+                    entry.ip_address or "",
+                ]
+            )
+        return response
