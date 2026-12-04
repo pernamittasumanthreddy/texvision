@@ -278,3 +278,44 @@ class TrendAnalyticsView(APIView):
             "total": total,
         }
         return Response({"daily": daily, "monthly": monthly, "pass_fail_ratio": pass_fail_ratio})
+
+
+class LoomFabricAnalyticsView(APIView):
+    """GET /api/analytics/looms/ - Quality rates and defect area grouped by loom and fabric type."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        qs = _completed_qs()
+
+        def _aggregate_group(field_name: str, fallback_label: str) -> list[dict]:
+            rows = (
+                qs.values(field_name)
+                .annotate(
+                    total=Count("id"),
+                    pass_count=Count("id", filter=Q(quality_status=Inspection.STATUS_PASS)),
+                    warning_count=Count("id", filter=Q(quality_status=Inspection.STATUS_WARNING)),
+                    fail_count=Count("id", filter=Q(quality_status=Inspection.STATUS_FAIL)),
+                    avg_defect_area_pct=Avg("defect_area_percentage"),
+                )
+                .order_by("-total")
+            )
+            return [
+                {
+                    "name": row[field_name] or fallback_label,
+                    "total": row["total"],
+                    "pass_count": row["pass_count"],
+                    "warning_count": row["warning_count"],
+                    "fail_count": row["fail_count"],
+                    "pass_rate_pct": round((row["pass_count"] / row["total"]) * 100.0, 1) if row["total"] else 0.0,
+                    "avg_defect_area_pct": round(float(row["avg_defect_area_pct"] or 0.0), 2),
+                }
+                for row in rows
+            ]
+
+        return Response(
+            {
+                "looms": _aggregate_group("loom_id", "Unassigned Loom"),
+                "fabrics": _aggregate_group("fabric_type", "Unspecified Fabric"),
+            }
+        )
