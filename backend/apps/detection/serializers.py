@@ -63,3 +63,21 @@ class PredictUploadSerializer(serializers.Serializer):
     def validate_image(self, value):
         validate_uploaded_image_file(value)
         return value
+
+
+class PredictBatchUploadSerializer(serializers.Serializer):
+    images = serializers.ListField(
+        child=serializers.ImageField(),
+        min_length=1,
+        max_length=20,
+    )
+    batch_id = serializers.CharField(max_length=64, required=False, allow_blank=True, default="")
+    fabric_type = serializers.CharField(max_length=80, required=False, allow_blank=True, default="Woven Cotton")
+    loom_id = serializers.CharField(max_length=64, required=False, allow_blank=True, default="")
+    notes = serializers.CharField(required=False, allow_blank=True, default="")
+    model_version_id = serializers.IntegerField(required=False, allow_null=True)
+
+    def validate_images(self, value):
+        for img in value:
+            validate_uploaded_image_file(img)
+        return value
