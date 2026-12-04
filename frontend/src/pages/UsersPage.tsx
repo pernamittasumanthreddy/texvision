@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Activity, UserPlus } from "lucide-react";
+import { Activity, Download, UserPlus } from "lucide-react";
 import { api, extractErrorMessage } from "../services/api";
 import type { PaginatedResponse, UserActivityItem, UserProfile } from "../types";
 
@@ -58,6 +58,16 @@ export const UsersPage: React.FC = () => {
   const handleToggleActive = async (u: UserProfile) => {
     await api.patch(`/users/${u.id}/`, { is_active: !u.is_active });
     loadData();
+  };
+
+  const handleExportAuditCSV = async () => {
+    const res = await api.get("/users/activity/export/", { responseType: "blob" });
+    const url = URL.createObjectURL(res.data);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "texvision_audit_log.csv";
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   return (
@@ -197,9 +207,18 @@ export const UsersPage: React.FC = () => {
 
       {/* Audit Log */}
       <div className="rounded-2xl bg-white border border-stone-200 p-5">
-        <h2 className="font-display font-bold text-zinc-900 text-base mb-4 flex items-center gap-2">
-          <Activity className="w-4 h-4 text-orange-600" /> Recent User Activity Log
-        </h2>
+        <div className="flex items-center justify-between gap-2 mb-4">
+          <h2 className="font-display font-bold text-zinc-900 text-base flex items-center gap-2">
+            <Activity className="w-4 h-4 text-orange-600" /> Recent User Activity Log
+          </h2>
+          <button
+            type="button"
+            onClick={handleExportAuditCSV}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-stone-300 bg-stone-50 hover:bg-orange-50 text-xs font-semibold text-zinc-700 transition"
+          >
+            <Download className="w-3.5 h-3.5" /> Export Audit CSV
+          </button>
+        </div>
         <div className="space-y-2.5 max-h-80 overflow-y-auto">
           {activities.map((a) => (
             <div
