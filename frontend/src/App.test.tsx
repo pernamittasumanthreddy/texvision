@@ -2,6 +2,8 @@ import { render, screen, fireEvent } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "./context/AuthContext";
+import { ImageComparisonViewer } from "./components/CompareSlider";
+import { QualityStatusBadge, SeverityBadge } from "./components/StatusBadges";
 import { LandingPage } from "./pages/LandingPage";
 import { LoginPage } from "./pages/LoginPage";
 
@@ -42,5 +44,35 @@ describe("TexVision AI Frontend", () => {
     fireEvent.click(inspectorBtn);
     const input = screen.getByPlaceholderText(/inspector or email/i) as HTMLInputElement;
     expect(input.value).toBe("inspector");
+  });
+
+  it("renders QualityStatusBadge and SeverityBadge labels accurately", () => {
+    render(
+      <div>
+        <QualityStatusBadge status="PASS" />
+        <QualityStatusBadge status="FAIL" />
+        <SeverityBadge severity="HIGH" />
+      </div>
+    );
+
+    expect(screen.getByText("PASS")).toBeInTheDocument();
+    expect(screen.getByText("FAIL")).toBeInTheDocument();
+    expect(screen.getByText("HIGH")).toBeInTheDocument();
+  });
+
+  it("switches between side-by-side and split overlay modes in ImageComparisonViewer", () => {
+    render(
+      <ImageComparisonViewer
+        originalUrl="/orig.png"
+        annotatedUrl="/ann.png"
+        maskUrl="/mask.png"
+      />
+    );
+
+    expect(screen.getByText(/1. Original Textile Image/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Split Overlay/i }));
+    expect(screen.getByText(/Left: Original Swatch/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Pixel Mask/i }));
+    expect(screen.getByText(/Pixel-Level Segmentation Mask/i)).toBeInTheDocument();
   });
 });
