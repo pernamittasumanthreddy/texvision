@@ -59,18 +59,36 @@ interface TrendsResponse {
   };
 }
 
+interface LoomFabricItem {
+  name: string;
+  total: number;
+  pass_count: number;
+  warning_count: number;
+  fail_count: number;
+  pass_rate_pct: number;
+  avg_defect_area_pct: number;
+}
+
+interface LoomFabricResponse {
+  looms: LoomFabricItem[];
+  fabrics: LoomFabricItem[];
+}
+
 export const AnalyticsPage: React.FC = () => {
   const [defects, setDefects] = useState<DefectBreakdownResponse | null>(null);
   const [trends, setTrends] = useState<TrendsResponse | null>(null);
+  const [loomData, setLoomData] = useState<LoomFabricResponse | null>(null);
   const [days, setDays] = useState(30);
 
   useEffect(() => {
     Promise.all([
       api.get<DefectBreakdownResponse>("/analytics/defects/"),
       api.get<TrendsResponse>(`/analytics/trends/?days=${days}`),
-    ]).then(([dRes, tRes]) => {
+      api.get<LoomFabricResponse>("/analytics/looms/"),
+    ]).then(([dRes, tRes, lRes]) => {
       setDefects(dRes.data);
       setTrends(tRes.data);
+      setLoomData(lRes.data);
     });
   }, [days]);
 
@@ -240,6 +258,60 @@ export const AnalyticsPage: React.FC = () => {
               ))}
             </tbody>
           </table>
+        </div>
+      </div>
+
+      {/* Loom & Fabric Breakdown */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div className="rounded-2xl bg-white border border-stone-200 p-5">
+          <h2 className="font-display font-bold text-zinc-900 text-base">
+            Quality by Loom Machine
+          </h2>
+          <p className="text-xs text-zinc-500 mb-4">Pass vs Warning vs Fail counts per loom</p>
+          <div className="h-60">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={loomData?.looms || []} margin={{ top: 8, right: 16, left: -12, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#E7E5E4" vertical={false} />
+                <XAxis dataKey="name" tick={{ fontSize: 11, fill: "#52525B" }} />
+                <YAxis tick={{ fontSize: 11, fill: "#52525B" }} allowDecimals={false} />
+                <Tooltip />
+                <Legend />
+                <Bar dataKey="pass_count" name="Pass" stackId="loom" fill="#16A34A" />
+                <Bar dataKey="warning_count" name="Warning" stackId="loom" fill="#D97706" />
+                <Bar dataKey="fail_count" name="Fail" stackId="loom" fill="#DC2626" />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+
+        <div className="rounded-2xl bg-white border border-stone-200 overflow-hidden">
+          <div className="px-5 py-4 border-b border-stone-200">
+            <h2 className="font-display font-bold text-zinc-900 text-base">
+              Fabric Type Quality Breakdown
+            </h2>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-stone-50 text-xs font-semibold uppercase text-zinc-500 border-b border-stone-200">
+                <tr>
+                  <th className="px-4 py-2.5">Fabric Type</th>
+                  <th className="px-4 py-2.5">Total</th>
+                  <th className="px-4 py-2.5">Pass Rate</th>
+                  <th className="px-4 py-2.5">Mean Area</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-stone-100">
+                {(loomData?.fabrics || []).map((f) => (
+                  <tr key={f.name}>
+                    <td className="px-4 py-2.5 font-medium text-zinc-900">{f.name}</td>
+                    <td className="px-4 py-2.5 font-mono-tech text-xs">{f.total}</td>
+                    <td className="px-4 py-2.5 font-mono-tech text-xs text-emerald-700">{f.pass_rate_pct}%</td>
+                    <td className="px-4 py-2.5 font-mono-tech text-xs">{f.avg_defect_area_pct}%</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
     </div>
